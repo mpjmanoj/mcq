@@ -90,6 +90,20 @@ export default function MainDisplayPage() {
       if (resSession.ok) {
         const sess = await resSession.json();
         setStatus(sess.status);
+        // Without the WebSocket (Vercel), reveal the podium as soon as polling sees the quiz ended,
+        // and hide it again when a new quiz starts.
+        if (sess.status === "COMPLETED") {
+          setPodiumStep((step) => {
+            if (step === 0) {
+              setTimeout(() => setPodiumStep((x) => Math.max(x, 2)), 1200);
+              setTimeout(() => setPodiumStep(3), 2400);
+              return 1;
+            }
+            return step;
+          });
+        } else {
+          setPodiumStep(0);
+        }
         if (sess.total_questions) {
           setTotalQuestions(sess.total_questions);
         }

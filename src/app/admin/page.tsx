@@ -141,7 +141,7 @@ export default function AdminPage() {
   // Standings: leaderboard has scores; fall back to the joined list.
   const players: Player[] = leaderboard.length ? leaderboard : participants;
   const winner = status === "COMPLETED" ? leaderboard[0] : undefined;
-  const others = winner ? players.slice(1) : players;
+  const others = players;
 
   const btn =
     "inline-flex min-h-[48px] items-center gap-3 rounded-full py-1 pl-5 pr-1 text-[15px] font-medium cursor-pointer disabled:opacity-50";
@@ -190,31 +190,54 @@ export default function AdminPage() {
       </header>
 
       <main className="grid items-start gap-5 px-5 pb-8 sm:px-8 lg:grid-cols-[1fr_1.35fr]">
-        {/* ============ LEFT: QR code (or winner), then answer key ============ */}
+        {/* ============ WINNERS PODIUM: 1st, 2nd, 3rd after the quiz ends ============ */}
+        {winner && (
+          <section className="relative overflow-hidden rounded-[28px] bg-[#ff5400] px-5 pt-6 pb-40 text-white sm:px-8 lg:col-span-2">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h1 className="text-[clamp(3rem,6vw,5.5rem)] text-white">
+                The <span className="text-[#111111]">winners</span>
+              </h1>
+              <p className="mb-2 flex items-center gap-2 text-[17px] font-medium">
+                <Crown className="h-5 w-5" /> Picked by score, then fastest time
+              </p>
+            </div>
+            <ol className="mt-6 grid items-end gap-3 md:grid-cols-3">
+              {[1, 0, 2].map((idx) => {
+                const p = leaderboard[idx];
+                const place = idx + 1;
+                const label = ["1st", "2nd", "3rd"][idx];
+                if (!p) return <li key={idx} className="hidden md:block" aria-hidden="true" />;
+                return (
+                  <li
+                    key={p.id}
+                    className={`flex flex-col rounded-[28px] p-5 sm:p-6 ${
+                      place === 1 ? "bg-white text-[#111111] md:order-2 md:min-h-[300px]" : place === 2 ? "bg-[#111111] text-white md:order-1 md:min-h-[240px]" : "bg-[#111111] text-white md:order-3 md:min-h-[200px]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className={`font-[family-name:var(--font-poster)] text-[4.5rem] leading-none ${place === 1 ? "text-[#ff5400]" : "text-white"}`}>
+                        {label}
+                      </span>
+                      {place === 1 && <Crown className="h-10 w-10 text-[#ff5400]" />}
+                    </div>
+                    <p className={`mt-auto break-words pt-4 font-[family-name:var(--font-round)] font-extrabold leading-tight ${place === 1 ? "text-4xl" : "text-3xl"}`}>
+                      {p.name}
+                    </p>
+                    <p className={`mt-1 text-[17px] ${place === 1 ? "text-[#5f5450]" : "text-white/75"}`}>
+                      {p.score} out of {p.total_questions || totalQuestions}
+                      {p.formatted_time && p.formatted_time !== "00:00" ? ` · ${p.formatted_time}` : ""}
+                    </p>
+                  </li>
+                );
+              })}
+            </ol>
+            <CrabQueue peak={50} crabWidth="100px" height="150px" className="!absolute inset-x-0 bottom-0" />
+          </section>
+        )}
+
+        {/* ============ LEFT: QR code (hidden after the quiz ends), then answer key ============ */}
         <div className="flex flex-col gap-5">
-          {winner ? (
-            <section className="relative overflow-hidden rounded-[28px] bg-[#ff5400] px-6 pt-6 pb-40 text-white sm:px-8">
-              <p className="flex items-center gap-2 text-lg font-medium">
-                <Crown className="h-5 w-5" /> Winner, picked by score
-              </p>
-              <h1 className="mt-2 break-words text-[clamp(3.2rem,6vw,6rem)] text-white">{winner.name}</h1>
-              <p className="mt-3 font-[family-name:var(--font-round)] text-2xl font-extrabold">
-                {winner.score} out of {winner.total_questions || totalQuestions}
-                {winner.formatted_time ? <span className="font-sans text-lg font-medium text-white/85"> · {winner.formatted_time}</span> : null}
-              </p>
-              {leaderboard.length > 1 && (
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {leaderboard.slice(1, 3).map((p, i) => (
-                    <span key={p.id} className="inline-flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-4 text-[16px] font-medium text-[#111111]">
-                      <b className="grid h-8 w-8 place-items-center rounded-full bg-[#111111] font-[family-name:var(--font-round)] text-sm text-white">{i + 2}</b>
-                      {p.name} · {p.score}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <CrabQueue peak={50} crabWidth="100px" height="150px" className="!absolute inset-x-0 bottom-0" />
-            </section>
-          ) : (
+          {winner ? null : (
             <section className="relative overflow-hidden rounded-[28px] bg-[#ff5400] px-6 pt-6 pb-40 text-white sm:px-8">
               <h1 className="text-[clamp(3rem,5.5vw,5rem)] text-white">
                 Scan to <span className="text-[#111111]">play</span>
@@ -268,7 +291,7 @@ export default function AdminPage() {
             ) : (
               <ol className="grid gap-2">
                 {others.map((p, i) => {
-                  const rank = winner ? i + 2 : p.rank ?? i + 1;
+                  const rank = p.rank ?? i + 1;
                   const total = p.total_questions || totalQuestions;
                   const pct = Math.min(100, Math.round(((p.questions_answered || 0) / total) * 100));
                   return (
