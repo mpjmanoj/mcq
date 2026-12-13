@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import Image from "next/image";
 import {
+  ArrowUpRight,
   ShieldCheck,
   CheckCircle,
   CheckCircle2,
@@ -24,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { getApiBaseUrl, getWsUrl } from "@/lib/api";
+import CrabQueue from "@/components/CrabQueue";
 import { sounds } from "@/lib/sound";
 
 interface QuestionData {
@@ -97,6 +99,7 @@ export default function ParticipantPage() {
   const [individualResults, setIndividualResults] = useState<IndividualResults | null>(null);
   const [resultsFilter, setResultsFilter] = useState<"all" | "correct" | "wrong">("all");
   const [isLoadingResults, setIsLoadingResults] = useState<boolean>(false);
+  const [winners, setWinners] = useState<{ id: string; name: string; score: number; formatted_time?: string }[]>([]);
 
   // Connection & Audio
   const [wsConnected, setWsConnected] = useState<boolean>(false);
@@ -140,9 +143,24 @@ export default function ParticipantPage() {
     setIsLoadingResults(true);
     try {
       const api = getApiBaseUrl();
-      const res = await fetch(`${api}/api/participants/${pId}/results`);
+      const [res, resAns] = await Promise.all([
+        fetch(`${api}/api/participants/${pId}/results`),
+        fetch(`${api}/api/participants/${pId}/answers`),
+      ]);
       if (res.ok) {
-        const data = await res.json();
+        const data: IndividualResults = await res.json();
+        // The results API can miss answers once the questions table passes 1000 rows,
+        // so fill in from the player's own answer list and recount.
+        const picked: Record<number, string> = resAns.ok ? (await resAns.json()).answers || {} : {};
+        if (Array.isArray(data.questions)) {
+          data.questions = data.questions.map((q) => {
+            const sel = q.selected_option || picked[q.question_number] || null;
+            return { ...q, selected_option: sel, is_correct: !!sel && sel === q.correct_option };
+          });
+          data.correct_count = data.questions.filter((q) => q.is_correct).length;
+          data.wrong_count = data.questions.filter((q) => q.selected_option && !q.is_correct).length;
+          data.percentage = data.questions.length ? Math.round((data.correct_count / data.questions.length) * 100) : 0;
+        }
         setIndividualResults(data);
         if (data.score !== undefined) setFinalScore(data.score);
         if (data.total_questions) setTotalQuestions(data.total_questions);
@@ -329,6 +347,78 @@ export default function ParticipantPage() {
     };
   }, [participantId, flowState, checkParticipantStatus]);
 
+  // Without the Python WebSocket server (Vercel / LAN), poll so the phone follows the host:
+  // quiz ended -> show results and winners; new quiz started -> back to the join form.
+  useEffect(() => {
+    if (!participantId || (flowState !== "PLAYING" && flowState !== "RESULTS")) return;
+    const t = setInterval(async () => {
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/api/participants/${participantId}`);
+        if (res.status === 404) {
+          localStorage.removeItem("crab_quiz_pid");
+          setParticipantId("");
+          setFlowState("REGISTER");
+          setCurrentQuestion(null);
+          setFinalScore(null);
+          setFinalRank(null);
+          setIndividualResults(null);
+          setAnswersMap({});
+          setWinners([]);
+          return;
+        }
+        if (!res.ok) return;
+        const d = await res.json();
+        if (flowState === "PLAYING" && d.quiz_status === "COMPLETED") {
+          setFlowState("RESULTS");
+          fetchFinalStanding(participantId);
+          fetchIndividualResults(participantId);
+          sounds.playVictory();
+        }
+      } catch {}
+    }, 2000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [participantId, flowState]);
+
+  // Waiting room: keep the joined count live (the WebSocket that used to push it isn't on Vercel).
+  useEffect(() => {
+    if (flowState !== "WAITING") return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/api/participants`);
+        if (res.ok && alive) {
+          const list = (await res.json()).participants || [];
+          setTotalParticipantsJoined(Math.max(1, list.length));
+        }
+      } catch {}
+    };
+    load();
+    const t = setInterval(load, 3000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [flowState]);
+
+  // Winners (top 3) once the host ends the quiz.
+  useEffect(() => {
+    if (flowState !== "RESULTS") return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/api/quiz/leaderboard`);
+        if (res.ok && alive) setWinners(((await res.json()).leaderboard || []).slice(0, 3));
+      } catch {}
+    };
+    load();
+    const t = setInterval(load, 5000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [flowState]);
+
   // Handle Join Registration
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -461,224 +551,154 @@ export default function ParticipantPage() {
     setSoundActive(next);
   };
 
-  return (
-    <div className="min-h-screen bg-[#f3eee3] text-[#1f1b16] flex flex-col justify-between max-w-lg mx-auto relative px-3 py-4 sm:px-6 sm:py-6 select-none font-sans">
-      {/* Background soft ambient radial glow */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(232,220,200,0.6)_0%,_transparent_70%)] pointer-events-none" />
+  const firstName = participantName.trim().split(/\s+/)[0] || participantName;
+  const barBg =
+    flowState === "REGISTER" ? "bg-[#f9e2e1]" : flowState === "COMPLETED" || flowState === "RESULTS" ? "bg-[#111111]" : "bg-[#fdf8f5]";
+  const statusLabel =
+    flowState === "REGISTER" ? "Quiz open" : flowState === "WAITING" ? "Connected" : flowState === "PLAYING" ? "Live" : "Finished";
+  const arrow = (
+    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#ff5400] transition-transform duration-300 group-hover:rotate-45">
+      <ArrowUpRight className="h-4 w-4 text-white" strokeWidth={2.4} />
+    </span>
+  );
+  const pillBtn =
+    "group flex min-h-[52px] w-full items-center justify-between gap-3 rounded-full bg-[#111111] py-1.5 pl-6 pr-1.5 text-[15px] font-medium text-white transition-colors hover:bg-[#333333] active:scale-[0.99] disabled:pointer-events-none disabled:opacity-40 cursor-pointer";
 
-      {/* Countdown Overlay */}
+  return (
+    <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-[#fdf8f5] text-[#333333] select-none">
+      {/* Countdown */}
       {countdown !== null && (
-        <div className="fixed inset-0 z-50 bg-[#231f1a]/95 flex flex-col items-center justify-center p-6 text-center animate-in fade-in">
-          <div className="text-[#f59e0b] font-mono tracking-widest text-xs uppercase mb-3 animate-pulse font-bold">
-            CRAB SHACK EXAMINATION
-          </div>
-          <div className="text-9xl font-black text-transparent bg-clip-text bg-gradient-to-b from-yellow-300 via-amber-400 to-amber-600">
-            {countdown === 0 ? "GO!" : countdown}
-          </div>
-          <div className="text-amber-100 text-sm font-medium mt-3">
-            {countdown === 0 ? "EXAMINATION HAS COMMENCED!" : "GET READY FOR QUESTION 01"}
-          </div>
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#ff5400] p-6 text-center text-white animate-in fade-in">
+          <p className="text-base font-medium">{countdown === 0 ? "The quiz has started" : "Get ready for question 1"}</p>
+          <div className="font-[family-name:var(--font-poster)] text-[11rem] leading-none">{countdown === 0 ? "GO" : countdown}</div>
         </div>
       )}
 
-      {/* Header Bar with Crab Shack Logo */}
-      <header className="relative z-10 flex items-center justify-between border-b border-[#c3ad8b]/70 pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-2xl border border-[#c3ad8b] bg-white shadow-sm sm:h-11 sm:w-11">
-            <Image src="/logo.png" alt="Crab Shack logo" width={44} height={44} className="object-contain p-1.5" priority />
-          </div>
-          <div className="min-w-0 leading-tight">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#6d4c2d] sm:text-[10px]">
-              Crab Shack
-            </p>
-            <p className="text-xs font-bold text-[#1f1b16] sm:text-sm tracking-tight">
-              Model Examination
-            </p>
-          </div>
-        </div>
-
+      {/* Top bar */}
+      <header className={`relative z-10 flex items-center justify-between px-5 pt-5 pb-3 ${barBg}`}>
+        <span className="text-[1.6rem] font-light tracking-wide text-[#ff5400]">crab shack</span>
         <div className="flex items-center gap-2">
-          {/* Sound Mute Toggle */}
           <button
             onClick={toggleSound}
-            className="p-2 rounded-xl border border-[#c3ad8b] bg-[#efe2cd] text-[#3f3021] hover:bg-white transition-all shadow-sm cursor-pointer"
-            title={soundActive ? "Mute Sound" : "Unmute Sound"}
+            className="grid h-9 w-9 place-items-center rounded-full bg-white text-[#111111] cursor-pointer"
+            title={soundActive ? "Mute sound" : "Turn sound on"}
+            aria-label={soundActive ? "Mute sound" : "Turn sound on"}
           >
-            {soundActive ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-[#8a5a3c]" />}
+            {soundActive ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
-
-          {/* Connection Status */}
-          <div className="flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-1.5 rounded-xl bg-[#efe2cd] border border-[#c3ad8b] text-[#3f3021] font-semibold shadow-sm">
-            {wsConnected ? (
-              <>
-                <Wifi className="h-3 w-3 text-emerald-600" />
-                <span className="text-emerald-700">SYNC</span>
-              </>
-            ) : (
-              <>
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-[#6d4c2d]">LIVE</span>
-              </>
-            )}
-          </div>
+          <span className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-sm font-medium text-[#111111]">
+            <i className={`h-2 w-2 rounded-full ${wsConnected || flowState !== "WAITING" ? "bg-[#ff5400]" : "bg-[#ff5400]/40"}`} />
+            {statusLabel}
+          </span>
         </div>
       </header>
 
-      {/* Main Dynamic Viewport */}
-      <main className="relative z-10 flex-1 my-auto flex flex-col justify-center py-5">
-        {/* ================= STAGE 1: REGISTRATION ================= */}
+      <main className="relative z-10 flex flex-1 flex-col">
+        {/* ================= 1. JOIN ================= */}
         {flowState === "REGISTER" && (
-          <div className="crab-card rounded-2xl sm:rounded-3xl p-6 sm:p-8 text-center animate-in fade-in duration-300">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#efe2cd] border border-[#c3ad8b] text-[#6d4c2d] text-[10px] font-semibold tracking-[0.2em] uppercase mb-4 shadow-sm">
-              <Sparkles className="h-3 w-3 text-[#8a5a3c]" /> Candidate Entry Portal
-            </div>
+          <>
+            <section className="relative bg-[#f9e2e1] px-5 pt-2">
+              <h2 className="text-[4.2rem] text-[#111111]">
+                Crab
+                <br />
+                farming
+                <br />
+                <span className="text-[#ff5400]">quiz</span>
+              </h2>
+              <p className="mt-3 max-w-[30ch] text-[17px] leading-snug text-[#333333]">
+                {totalQuestions} questions on mud crab fattening and RAS. Take your time, you can go back.
+              </p>
+              <CrabQueue peak={50} crabWidth="84px" height="150px" className="mt-2 w-full" />
+            </section>
 
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#1f1b16] tracking-tight">
-              Crab Shack Examination
-            </h2>
-            <p className="text-xs sm:text-sm text-[#5a5146] mt-1.5 max-w-xs mx-auto leading-relaxed">
-              Enter your name and mobile number to participate in the official 59-question certification exam.
-            </p>
-
-            <form onSubmit={handleJoin} className="mt-6 space-y-4 text-left">
+            <form onSubmit={handleJoin} className="flex flex-1 flex-col gap-4 px-5 pt-6 pb-8">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#3f3021] mb-1.5">
-                  Full Name *
-                </label>
+                <label htmlFor="cs-name" className="mb-2 ml-4 block text-[15px] font-medium text-[#111111]">Your name</label>
                 <input
+                  id="cs-name"
                   type="text"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="e.g. Rahul Sharma, Vasava Sir"
+                  placeholder="e.g. Rahul Sharma"
                   disabled={isSubmittingJoin}
-                  className="w-full px-4 py-3 rounded-xl bg-white border border-[#c3ad8b] text-[#1f1b16] placeholder-[#5a5146]/50 text-sm focus:outline-none focus:border-[#8a5a3c] focus:ring-1 focus:ring-[#8a5a3c] transition-all shadow-sm"
+                  className="min-h-[56px] w-full border-[1.5px] border-[#ecd6cc] bg-white px-6 text-[17px] text-[#111111] placeholder-[#5f5450]/50 focus:border-[#ff5400] focus:outline-none"
                   required
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#3f3021] mb-1.5">
-                  10-Digit Phone Number *
-                </label>
+                <label htmlFor="cs-phone" className="mb-2 ml-4 block text-[15px] font-medium text-[#111111]">Phone number</label>
                 <input
+                  id="cs-phone"
                   type="tel"
+                  inputMode="numeric"
                   value={mobileInput}
                   onChange={(e) => setMobileInput(e.target.value)}
-                  placeholder="e.g. 9876543210"
+                  placeholder="10-digit number"
                   maxLength={10}
                   disabled={isSubmittingJoin}
-                  className="w-full px-4 py-3 rounded-xl bg-white border border-[#c3ad8b] text-[#1f1b16] placeholder-[#5a5146]/50 text-sm font-mono focus:outline-none focus:border-[#8a5a3c] focus:ring-1 focus:ring-[#8a5a3c] transition-all shadow-sm"
+                  className="min-h-[56px] w-full border-[1.5px] border-[#ecd6cc] bg-white px-6 text-[17px] text-[#111111] placeholder-[#5f5450]/50 focus:border-[#ff5400] focus:outline-none"
                   required
                 />
               </div>
 
               {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs flex items-center gap-2 animate-in shake">
-                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                <div className="flex items-center gap-2 rounded-3xl bg-[#fbe1dc] px-5 py-3 text-sm text-[#c4321b]" role="alert">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{formError}</span>
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={isSubmittingJoin}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#231f1a] hover:bg-[#4a3225] active:scale-[0.98] font-semibold text-white tracking-wider text-xs uppercase flex items-center justify-center gap-2 shadow-lg shadow-[#231f1a]/20 transition-all cursor-pointer disabled:opacity-50"
-              >
-                {isSubmittingJoin ? (
-                  <span>CONNECTING TO ARENA...</span>
-                ) : (
-                  <span>ENTER EXAMINATION LOBBY</span>
-                )}
+              <button type="submit" disabled={isSubmittingJoin} className={`${pillBtn} mt-2`}>
+                <span>{isSubmittingJoin ? "Joining…" : "Join the quiz"}</span>
+                {arrow}
               </button>
+              <p className="text-center text-sm text-[#7a6a62]">We use your phone number only to show your score.</p>
             </form>
-          </div>
+          </>
         )}
 
-        {/* ================= STAGE 2: WAITING IN LOBBY ================= */}
+        {/* ================= 2. WAITING ROOM ================= */}
         {flowState === "WAITING" && (
-          <div className="crab-card rounded-2xl sm:rounded-3xl p-6 sm:p-8 text-center animate-in fade-in duration-300">
-            <div className="relative h-16 w-16 rounded-2xl border-2 border-[#c3ad8b] bg-white shadow-md mx-auto mb-4 flex items-center justify-center overflow-hidden">
-              <Image src="/logo.png" alt="Crab Shack logo" width={56} height={56} className="object-contain p-2" priority />
-            </div>
-
-            <div className="inline-block px-3 py-1 rounded-full bg-[#dcfce7] border border-emerald-300 text-emerald-800 font-semibold text-[10px] uppercase tracking-wider mb-3">
-              ✓ REGISTERED & READY
-            </div>
-
-            <h2 className="text-xl sm:text-2xl font-extrabold text-[#1f1b16] tracking-tight">
-              Welcome, {participantName}!
+          <section className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-[#ff5400] px-6 py-12 text-center text-white">
+            <div className="cs-ring pointer-events-none absolute h-[420px] w-[420px] rounded-full border-[20px] border-white/15" aria-hidden="true" />
+            <h2 className="relative text-[clamp(4.5rem,22vw,6.5rem)] text-white">
+              You&apos;re
+              <br />
+              in, {firstName}
             </h2>
-
-            <p className="text-xs sm:text-sm text-[#5a5146] max-w-xs mx-auto mt-1 leading-relaxed">
-              You are connected. The {totalQuestions} Model Examination questions will begin automatically on this screen once the examiner starts the test.
+            <p className="relative mt-5 max-w-[24ch] text-[19px] leading-snug">
+              The quiz starts when the host presses start. Keep this screen open.
             </p>
-
-            <div className="my-6 p-4 rounded-xl bg-[#efe2cd]/70 border border-[#c3ad8b] text-xs space-y-2 text-left text-[#3f3021]">
-              <div className="flex justify-between items-center">
-                <span className="font-semibold text-[#6d4c2d]">Registered Phone</span>
-                <span className="font-mono font-bold text-[#1f1b16]">{participantMobile}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="font-semibold text-[#6d4c2d]">Lobby Status</span>
-                <span className="text-emerald-700 font-bold flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
-                  Ready to Start
-                </span>
-              </div>
+            <div className="relative mt-8 rounded-[28px] bg-white px-8 py-5 text-[#111111]">
+              <b className="block font-[family-name:var(--font-round)] text-5xl font-black leading-none">{totalParticipantsJoined}</b>
+              <span className="text-[15px]">{totalParticipantsJoined === 1 ? "player" : "players"} joined so far</span>
             </div>
-
-            <div className="text-xs font-semibold text-[#6d4c2d] flex items-center justify-center gap-2">
-              <Clock className="h-4 w-4 text-[#8a5a3c] animate-spin" />
-              Waiting for instructor kickoff...
-            </div>
-          </div>
+            <p className="relative mt-6 text-sm text-white/85">Phone: {participantMobile}</p>
+          </section>
         )}
 
-        {/* ================= STAGE 3: PLAYING QUESTIONS ================= */}
+        {/* ================= 3. QUESTION ================= */}
         {flowState === "PLAYING" && currentQuestion && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            {/* Top Navigation Header with Back and Next */}
-            <div className="flex items-center justify-between text-xs font-mono">
-              <button
-                onClick={handleGoBack}
-                disabled={currentQuestionNumber <= 1}
-                className={`py-1.5 px-3 rounded-xl border flex items-center gap-1 text-xs cursor-pointer transition-all ${
-                  currentQuestionNumber > 1
-                    ? "bg-[#efe2cd] border-[#c3ad8b] text-[#3f3021] hover:bg-white active:scale-95 shadow-sm font-semibold"
-                    : "opacity-35 border-[#c3ad8b]/40 text-[#5a5146] cursor-not-allowed bg-transparent"
-                }`}
-                title="Go to previous question"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                <span>Back</span>
-              </button>
-
-              <div className="flex flex-col items-center">
-                <span className="text-[#1f1b16] font-extrabold text-xs tracking-wider">
-                  QUESTION {currentQuestionNumber.toString().padStart(2, "0")} OF {totalQuestions}
-                </span>
-                <span className="text-[10px] text-[#6d4c2d] font-semibold">
-                  {answersMap[currentQuestionNumber] ? "Answer Recorded ✓" : "Not Answered Yet"}
-                </span>
+          <section className="flex flex-1 flex-col px-5 pb-6 animate-in fade-in duration-200">
+            <div className="flex items-center gap-3 text-[15px] font-medium text-[#111111]">
+              <span className="shrink-0">
+                {currentQuestionNumber} of {totalQuestions}
+              </span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#f8eee8]">
+                <div
+                  className="h-full rounded-full bg-[#ff5400] transition-all duration-300"
+                  style={{ width: `${(currentQuestionNumber / totalQuestions) * 100}%` }}
+                />
               </div>
-
-              <button
-                onClick={handleGoNext}
-                disabled={currentQuestionNumber >= totalQuestions}
-                className={`py-1.5 px-3 rounded-xl border flex items-center gap-1 text-xs cursor-pointer transition-all ${
-                  currentQuestionNumber < totalQuestions
-                    ? "bg-[#efe2cd] border-[#c3ad8b] text-[#3f3021] hover:bg-white active:scale-95 shadow-sm font-semibold"
-                    : "opacity-35 border-[#c3ad8b]/40 text-[#5a5146] cursor-not-allowed bg-transparent"
-                }`}
-                title="Skip to next question"
-              >
-                <span>Next</span>
-                <ChevronRight className="h-4 w-4" />
-              </button>
+              {currentQuestionNumber < totalQuestions && (
+                <button onClick={handleGoNext} className="shrink-0 text-sm text-[#5f5450] underline underline-offset-4 cursor-pointer">
+                  Skip
+                </button>
+              )}
             </div>
 
-            {/* Quick Question Jumper (Horizontal Scrollable Pills) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none">
+            {/* Jump to any question: filled = answered */}
+            <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
               {Array.from({ length: totalQuestions }, (_, i) => i + 1).map((num) => {
                 const isCurrent = num === currentQuestionNumber;
                 const isAnswered = !!answersMap[num];
@@ -690,14 +710,14 @@ export default function ParticipantPage() {
                       loadQuestion(num);
                       sounds.playSelect();
                     }}
-                    className={`h-7 w-7 rounded-lg text-[11px] font-mono font-bold shrink-0 flex items-center justify-center border transition-all cursor-pointer ${
+                    className={`h-8 w-8 shrink-0 text-xs font-medium cursor-pointer transition-colors ${
                       isCurrent
-                        ? "bg-[#231f1a] text-[#f59e0b] border-2 border-[#8a5a3c] scale-110 shadow-md font-black"
+                        ? "bg-[#ff5400] text-white"
                         : isAnswered
-                        ? "bg-[#16a34a] text-white border-emerald-700 shadow-sm"
-                        : "bg-[#efe2cd] text-[#6d4c2d] border-[#c3ad8b] hover:bg-white"
+                        ? "bg-[#111111] text-white"
+                        : "bg-white text-[#111111] border border-[#ecd6cc]"
                     }`}
-                    title={`Question ${num} ${isAnswered ? "(Answered)" : "(Unanswered)"}`}
+                    aria-label={`Question ${num}${isAnswered ? ", answered" : ""}`}
                   >
                     {num}
                   </button>
@@ -705,23 +725,9 @@ export default function ParticipantPage() {
               })}
             </div>
 
-            {/* Progress Bar */}
-            <div className="w-full h-2 rounded-full bg-[#efe2cd] border border-[#c3ad8b]/50 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-[#8a5a3c] via-[#b45309] to-[#d97706] transition-all duration-300"
-                style={{ width: `${(currentQuestionNumber / totalQuestions) * 100}%` }}
-              />
-            </div>
+            <h3 className="mt-5 mb-5 text-[1.75rem] leading-[1.15] text-[#111111]">{currentQuestion.question_text}</h3>
 
-            {/* Question Card */}
-            <div className="crab-card rounded-2xl p-5 border border-[#c3ad8b] bg-[#fff9ee]/95 shadow-xl">
-              <h3 className="text-base font-bold text-[#1f1b16] leading-snug">
-                {currentQuestion.question_text}
-              </h3>
-            </div>
-
-            {/* Options List */}
-            <div className="space-y-2.5">
+            <div className="grid gap-2.5" role="radiogroup" aria-label="Answers">
               {[
                 { key: "A", text: currentQuestion.option_a },
                 { key: "B", text: currentQuestion.option_b },
@@ -729,310 +735,185 @@ export default function ParticipantPage() {
                 { key: "D", text: currentQuestion.option_d },
               ].map((opt) => {
                 const isSelected = selectedOption === opt.key;
-
                 return (
                   <button
                     key={opt.key}
+                    role="radio"
+                    aria-checked={isSelected}
                     onClick={() => handleSelectOption(opt.key)}
                     disabled={isAnswerLocked || isSubmittingAnswer}
-                    className={`w-full p-4 rounded-xl text-left text-sm font-medium transition-all flex items-center justify-between border cursor-pointer ${
+                    className={`flex min-h-[60px] w-full items-center gap-4 border-[1.5px] py-2 pl-2 pr-5 text-left text-[16px] transition-colors cursor-pointer disabled:cursor-not-allowed ${
                       isSelected
-                        ? "bg-[#231f1a] text-white border-2 border-[#8a5a3c] shadow-lg shadow-[#231f1a]/15 scale-[1.01]"
-                        : "bg-white/95 border-[#c3ad8b]/80 text-[#1f1b16] hover:border-[#8a5a3c] hover:bg-white shadow-sm"
-                    } disabled:cursor-not-allowed`}
+                        ? "border-[#111111] bg-[#111111] text-white"
+                        : "border-[#ecd6cc] bg-white text-[#111111] hover:border-[#111111]"
+                    }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`h-7 w-7 rounded-lg font-mono font-bold text-xs flex items-center justify-center border shrink-0 ${
-                          isSelected
-                            ? "bg-[#8a5a3c] text-white border-[#8a5a3c] font-black"
-                            : "bg-[#efe2cd] text-[#6d4c2d] border-[#c3ad8b]"
-                        }`}
-                      >
-                        {opt.key}
-                      </span>
-                      <span className={isSelected ? "text-white font-semibold" : "text-[#1f1b16]"}>{opt.text}</span>
-                    </div>
-
-                    {isSelected && <CheckCircle className="h-5 w-5 text-[#f59e0b] shrink-0 ml-2" />}
+                    <b
+                      className={`grid h-11 w-11 shrink-0 place-items-center rounded-full font-[family-name:var(--font-round)] font-extrabold ${
+                        isSelected ? "bg-[#ff5400] text-white" : "bg-[#f9e2e1] text-[#111111]"
+                      }`}
+                    >
+                      {opt.key}
+                    </b>
+                    <span>{opt.text}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Feedback & Notice */}
             {feedbackNotice && (
-              <div className="p-3 rounded-xl bg-[#efe2cd] border border-[#c3ad8b] text-[#3f3021] text-xs text-center font-semibold animate-in fade-in">
+              <p className="mt-4 rounded-3xl bg-[#f9e2e1] px-5 py-3 text-center text-sm font-medium text-[#111111]" role="status">
                 {feedbackNotice}
-              </div>
+              </p>
             )}
 
-            {/* Action Buttons Row with Back and Submit */}
-            <div className="flex gap-2.5 pt-1">
+            <div className="mt-auto flex gap-2 pt-6">
               {currentQuestionNumber > 1 && (
                 <button
                   onClick={handleGoBack}
-                  className="w-1/3 py-3.5 px-3 rounded-xl border border-[#c3ad8b] bg-[#efe2cd] text-[#3f3021] font-bold text-xs flex items-center justify-center gap-1 hover:bg-white active:scale-95 cursor-pointer transition-all shadow-sm"
-                  title="Return to previous question"
+                  className="min-h-[52px] shrink-0 border-[1.5px] border-[#111111] bg-transparent px-6 text-[15px] font-medium text-[#111111] cursor-pointer"
                 >
-                  <ChevronLeft className="h-4 w-4" /> Previous
+                  Back
                 </button>
               )}
-
-              <button
-                onClick={handleSubmitAnswer}
-                disabled={!selectedOption || isSubmittingAnswer}
-                className="flex-1 py-3.5 px-4 rounded-xl bg-[#231f1a] hover:bg-[#4a3225] active:scale-[0.98] font-semibold text-white tracking-wider text-xs uppercase flex items-center justify-center gap-2 shadow-lg shadow-[#231f1a]/20 transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-              >
-                {isSubmittingAnswer ? (
-                  <span className="animate-pulse">RECORDING ANSWER...</span>
-                ) : currentQuestionNumber >= totalQuestions ? (
-                  <span className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4" /> SUBMIT FINAL ANSWER & FINISH
-                  </span>
-                ) : answersMap[currentQuestionNumber] && answersMap[currentQuestionNumber] === selectedOption ? (
-                  <span className="flex items-center gap-2">
-                    <span>NEXT QUESTION</span> <ChevronRight className="h-4 w-4" />
-                  </span>
-                ) : answersMap[currentQuestionNumber] ? (
-                  <span className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4" /> UPDATE ANSWER & NEXT
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <Send className="h-4 w-4" /> SUBMIT & NEXT QUESTION
-                  </span>
-                )}
+              <button onClick={handleSubmitAnswer} disabled={!selectedOption || isSubmittingAnswer} className={pillBtn}>
+                <span>
+                  {isSubmittingAnswer
+                    ? "Saving…"
+                    : currentQuestionNumber >= totalQuestions
+                    ? "Save and finish"
+                    : answersMap[currentQuestionNumber] && answersMap[currentQuestionNumber] === selectedOption
+                    ? "Next question"
+                    : answersMap[currentQuestionNumber]
+                    ? "Update answer"
+                    : "Save answer"}
+                </span>
+                {arrow}
               </button>
             </div>
-          </div>
+          </section>
         )}
 
-        {/* ================= STAGE 4 & 5: TEST COMPLETED & INDIVIDUAL RESULTS ================= */}
+        {/* ================= 4. RESULTS ================= */}
         {(flowState === "COMPLETED" || flowState === "RESULTS") && (
-          <div className="space-y-4 animate-in zoom-in-95 duration-300">
-            {/* Hero Result Card */}
-            <div className="crab-card rounded-2xl sm:rounded-3xl p-6 border border-[#c3ad8b] bg-[#fff9ee]/95 shadow-xl text-center flex flex-col items-center">
-              <div className="h-14 w-14 rounded-2xl bg-[#efe2cd] border border-[#c3ad8b] flex items-center justify-center text-[#6d4c2d] mb-3 shadow-sm">
-                <Trophy className="h-7 w-7 text-[#6d4c2d]" />
-              </div>
-
-              <div className="inline-block px-3 py-1 rounded-full bg-[#efe2cd] border border-[#c3ad8b] text-[#6d4c2d] text-[10px] font-semibold uppercase tracking-[0.2em] mb-2">
-                EXAMINATION COMPLETE • OFFICIAL RESULTS
-              </div>
-
-              <h2 className="text-2xl font-extrabold text-[#1f1b16] tracking-tight">
-                {participantName}
-              </h2>
-              <div className="text-xs text-[#5a5146] font-medium mt-0.5">
-                {flowState === "RESULTS" && finalRank ? `Rank #${finalRank} Overall • ` : ""}
-                Time Taken: {individualResults?.formatted_time || "Recorded"}
-              </div>
-
-              {/* Score Highlight Grid */}
-              <div className="my-4 p-4 rounded-2xl bg-[#efe2cd]/80 border border-[#c3ad8b] w-full grid grid-cols-3 gap-2 text-center shadow-inner">
-                <div className="flex flex-col items-center justify-center border-r border-[#c3ad8b]/70 pr-1">
-                  <span className="text-[10px] font-semibold text-[#6d4c2d] uppercase tracking-wider">Score</span>
-                  <span className="text-2xl font-black text-[#1f1b16] font-mono">
-                    {individualResults?.score ?? finalScore ?? 0}
-                    <span className="text-xs text-[#5a5146]">/{totalQuestions}</span>
-                  </span>
-                </div>
-                <div className="flex flex-col items-center justify-center border-r border-[#c3ad8b]/70 px-1">
-                  <span className="text-[10px] font-semibold text-emerald-800 uppercase tracking-wider">Correct</span>
-                  <span className="text-2xl font-black text-emerald-700 font-mono flex items-center gap-0.5">
-                    <CheckCircle2 className="h-4 w-4" /> {individualResults?.correct_count ?? 0}
-                  </span>
-                </div>
-                <div className="flex flex-col items-center justify-center pl-1">
-                  <span className="text-[10px] font-semibold text-rose-800 uppercase tracking-wider">Wrong</span>
-                  <span className="text-2xl font-black text-rose-700 font-mono flex items-center gap-0.5">
-                    <XCircle className="h-4 w-4" /> {individualResults?.wrong_count ?? 0}
-                  </span>
+          <section className="flex flex-1 flex-col animate-in fade-in duration-300">
+            <div className="bg-[#111111] px-5 pb-7 text-white">
+              <div className="flex items-end gap-3">
+                <span className="font-[family-name:var(--font-poster)] text-[8rem] leading-[0.85] text-[#ff5400]">
+                  {individualResults?.score ?? finalScore ?? 0}
+                </span>
+                <div className="pb-2 text-[15px]">
+                  <b className="block font-[family-name:var(--font-round)] text-2xl font-extrabold">out of {totalQuestions}</b>
+                  {flowState === "RESULTS" && finalRank ? <>You placed {finalRank}{ordinal(finalRank)}</> : <>Well done, {firstName}</>}
                 </div>
               </div>
-
-              <div className="w-full flex items-center justify-between text-xs text-[#5a5146] px-1 font-medium">
-                <span>Accuracy: <strong className="text-[#1f1b16] font-bold">{individualResults?.percentage ?? 0}%</strong></span>
-                <span>Total Questions: <strong className="text-[#1f1b16] font-bold">{totalQuestions}</strong></span>
-              </div>
+              <p className="mt-3 text-sm text-white/70">
+                Time taken: {individualResults?.formatted_time || "recorded"}
+                {individualResults ? ` · ${individualResults.percentage}% correct` : ""}
+              </p>
             </div>
 
-            {/* Filter Tabs */}
-            <div className="flex items-center gap-2 p-1 rounded-xl bg-[#efe2cd]/90 border border-[#c3ad8b] text-xs">
-              <button
-                onClick={() => setResultsFilter("all")}
-                className={`flex-1 py-2 px-2 rounded-lg text-center transition-all cursor-pointer font-semibold ${
-                  resultsFilter === "all"
-                    ? "bg-[#231f1a] text-white shadow-sm"
-                    : "text-[#6d4c2d] hover:bg-white"
-                }`}
-              >
-                All ({individualResults?.questions.length ?? totalQuestions})
-              </button>
-              <button
-                onClick={() => setResultsFilter("correct")}
-                className={`flex-1 py-2 px-2 rounded-lg text-center transition-all cursor-pointer font-semibold ${
-                  resultsFilter === "correct"
-                    ? "bg-emerald-700 text-white shadow-sm"
-                    : "text-emerald-800 hover:bg-white"
-                }`}
-              >
-                ✓ Correct ({individualResults?.correct_count ?? 0})
-              </button>
-              <button
-                onClick={() => setResultsFilter("wrong")}
-                className={`flex-1 py-2 px-2 rounded-lg text-center transition-all cursor-pointer font-semibold ${
-                  resultsFilter === "wrong"
-                    ? "bg-rose-700 text-white shadow-sm"
-                    : "text-rose-800 hover:bg-white"
-                }`}
-              >
-                ✗ Wrong ({individualResults?.wrong_count ?? 0})
-              </button>
-            </div>
-
-            {/* Questions Detailed Review List */}
-            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
-              {isLoadingResults ? (
-                <div className="p-8 text-center text-xs text-[#6d4c2d] flex items-center justify-center gap-2">
-                  <Clock className="h-4 w-4 animate-spin text-[#8a5a3c]" /> Loading complete question breakdown...
-                </div>
-              ) : (
-                (individualResults?.questions || [])
-                  .filter((q) => {
-                    if (resultsFilter === "correct") return q.is_correct;
-                    if (resultsFilter === "wrong") return !q.is_correct;
-                    return true;
-                  })
-                  .map((q) => {
-                    const options = [
-                      { key: "A", text: q.option_a },
-                      { key: "B", text: q.option_b },
-                      { key: "C", text: q.option_c },
-                      { key: "D", text: q.option_d },
-                    ];
-
-                    return (
-                      <div
-                        key={q.question_number}
-                        className={`rounded-2xl p-4 sm:p-5 border text-left space-y-3 transition-all shadow-sm ${
-                          q.is_correct
-                            ? "border-emerald-300 bg-[#f0fdf4] text-[#1f1b16]"
-                            : "border-rose-300 bg-[#fff1f2] text-[#1f1b16]"
+            {flowState === "RESULTS" && winners.length > 0 && (
+              <div className="mx-5 mt-5 overflow-hidden rounded-[28px] bg-[#ff5400] p-5 text-white">
+                <p className="text-[15px] font-medium">Winners</p>
+                <ol className="mt-3 grid gap-2">
+                  {winners.map((w, i) => (
+                    <li
+                      key={w.id}
+                      className={`flex items-center gap-3 rounded-full py-1.5 pl-1.5 pr-5 ${i === 0 ? "bg-white text-[#111111]" : "bg-white/15"}`}
+                    >
+                      <b
+                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full font-[family-name:var(--font-round)] font-extrabold ${
+                          i === 0 ? "bg-[#ff5400] text-white" : "bg-white text-[#111111]"
                         }`}
                       >
-                        {/* Header: Q# & Verdict */}
-                        <div className="flex items-center justify-between border-b border-[#c3ad8b]/30 pb-2 text-xs">
-                          <span className="font-extrabold text-[#1f1b16]">
-                            Question {q.question_number}
-                          </span>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase flex items-center gap-1 ${
-                              q.is_correct
-                                ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                : "bg-rose-100 text-rose-800 border border-rose-300"
-                            }`}
-                          >
-                            {q.is_correct ? (
-                              <>
-                                <Check className="h-3 w-3" /> Correct (+1)
-                              </>
-                            ) : (
-                              <>
-                                <X className="h-3 w-3" /> Wrong (0)
-                              </>
-                            )}
-                          </span>
-                        </div>
+                        {i + 1}
+                      </b>
+                      <span className={`flex-1 truncate ${i === 0 ? "font-[family-name:var(--font-round)] text-xl font-extrabold" : "text-[16px] font-medium"}`}>
+                        {w.name}
+                        {w.id === participantId ? " (you)" : ""}
+                      </span>
+                      <span className="shrink-0 font-[family-name:var(--font-round)] font-extrabold">{w.score}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
 
-                        {/* Question Text */}
-                        <p className="text-sm font-semibold text-[#1f1b16] leading-relaxed">
-                          {q.question_text}
+            <div className="flex gap-2 px-5 pt-5 pb-2">
+              {(
+                [
+                  ["all", `All ${individualResults?.questions.length ?? totalQuestions}`],
+                  ["correct", `Correct ${individualResults?.correct_count ?? 0}`],
+                  ["wrong", `Wrong ${individualResults?.wrong_count ?? 0}`],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  onClick={() => setResultsFilter(key)}
+                  className={`px-4 py-2 text-sm font-medium cursor-pointer ${
+                    resultsFilter === key ? "bg-[#111111] text-white" : "bg-white text-[#111111]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid gap-2.5 px-5 py-3">
+              {isLoadingResults ? (
+                <p className="py-8 text-center text-sm text-[#5f5450]">Loading your answers…</p>
+              ) : (
+                (individualResults?.questions || [])
+                  .filter((q) => (resultsFilter === "correct" ? q.is_correct : resultsFilter === "wrong" ? !!q.selected_option && !q.is_correct : true))
+                  .map((q) => {
+                    const text = (k: string | null) =>
+                      k === "A" ? q.option_a : k === "B" ? q.option_b : k === "C" ? q.option_c : k === "D" ? q.option_d : "";
+                    return (
+                      <div key={q.question_number} className="rounded-[24px] bg-white px-5 py-4">
+                        <p className="text-[15px] font-medium leading-snug text-[#111111]">
+                          {q.question_number}. {q.question_text}
                         </p>
-
-                        {/* 4 Options breakdown */}
-                        <div className="space-y-1.5 pt-1">
-                          {options.map((opt) => {
-                            const isUserChoice = q.selected_option === opt.key;
-                            const isOfficialAnswer = q.correct_option === opt.key;
-
-                            let optStyle = "border-[#c3ad8b]/60 bg-white/70 text-[#5a5146]";
-                            let badge = null;
-
-                            if (isUserChoice && q.is_correct) {
-                              optStyle = "border-emerald-500 bg-emerald-100/90 text-emerald-950 font-bold shadow-sm";
-                              badge = (
-                                <span className="text-[10px] text-emerald-800 font-semibold flex items-center gap-1">
-                                  <Check className="h-3 w-3" /> Your Answer (Correct)
-                                </span>
-                              );
-                            } else if (isUserChoice && !q.is_correct) {
-                              optStyle = "border-rose-400 bg-rose-100/90 text-rose-950 font-semibold shadow-sm";
-                              badge = (
-                                <span className="text-[10px] text-rose-800 font-semibold flex items-center gap-1">
-                                  <X className="h-3 w-3" /> Your Answer (Wrong)
-                                </span>
-                              );
-                            } else if (isOfficialAnswer && !q.is_correct) {
-                              optStyle = "border-[#8a5a3c] bg-[#efe2cd] text-[#1f1b16] font-bold shadow-sm";
-                              badge = (
-                                <span className="text-[10px] text-[#6d4c2d] font-bold">
-                                  ★ Correct Answer
-                                </span>
-                              );
-                            }
-
-                            return (
-                              <div
-                                key={opt.key}
-                                className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${optStyle}`}
-                              >
-                                <div className="flex items-center gap-2">
-                                  <span className="h-5 w-5 rounded-lg font-mono text-[10px] font-bold flex items-center justify-center border border-[#c3ad8b] bg-[#efe2cd] text-[#6d4c2d]">
-                                    {opt.key}
-                                  </span>
-                                  <span>{opt.text}</span>
-                                </div>
-                                {badge}
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        {/* Scientific Explanation */}
-                        {q.explanation && (
-                          <div className="mt-2 p-3 rounded-xl bg-[#efe2cd]/70 border border-[#c3ad8b] text-xs text-[#3f3021] leading-relaxed">
-                            <span className="font-bold text-[#6d4c2d] uppercase text-[10px] block mb-1">
-                              💡 Aquaculture Analysis:
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {q.selected_option ? (
+                            <span
+                              className={`rounded-full px-3 py-1 text-[13px] font-medium ${
+                                q.is_correct ? "bg-[#dff3e6] text-[#1f8a4c]" : "bg-[#fbe1dc] text-[#c4321b]"
+                              }`}
+                            >
+                              You: {text(q.selected_option)}
                             </span>
-                            {q.explanation}
-                          </div>
-                        )}
+                          ) : (
+                            <span className="rounded-full bg-[#fbe1dc] px-3 py-1 text-[13px] font-medium text-[#c4321b]">Not answered</span>
+                          )}
+                          {!q.is_correct && (
+                            <span className="rounded-full bg-[#dff3e6] px-3 py-1 text-[13px] font-medium text-[#1f8a4c]">
+                              Answer: {text(q.correct_option)}
+                            </span>
+                          )}
+                        </div>
+                        {q.explanation && <p className="mt-3 text-[13px] leading-relaxed text-[#5f5450]">{q.explanation}</p>}
                       </div>
                     );
                   })
               )}
             </div>
 
-            {/* Actions: Reconnect or New Round */}
-            <div className="pt-2">
-              <button
-                onClick={handleResetForNewSession}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#231f1a] hover:bg-[#4a3225] font-semibold text-white text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-lg active:scale-95 transition-all"
-              >
-                <RotateCcw className="h-4 w-4" /> Ready for Next Round / Session
+            <div className="mt-auto px-5 pt-2 pb-8">
+              <button onClick={handleResetForNewSession} className={pillBtn}>
+                <span>Join the next round</span>
+                {arrow}
               </button>
             </div>
-          </div>
+          </section>
         )}
       </main>
-
-      {/* Footer System Status Bar */}
-      <footer className="relative z-10 border-t border-[#c3ad8b]/70 pt-3 flex items-center justify-between text-[10px] font-semibold text-[#6d4c2d]">
-        <span>CRAB SHACK • MODEL EXAMINATION</span>
-        <span>COASTAL SKILLS PROGRAM</span>
-      </footer>
     </div>
   );
+}
+
+function ordinal(n: number) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return s[(v - 20) % 10] || s[v] || s[0];
 }

@@ -19,6 +19,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { getApiBaseUrl, getWsUrl } from "@/lib/api";
+import CrabQueue from "@/components/CrabQueue";
 import { sounds } from "@/lib/sound";
 
 interface ParticipantItem {
@@ -77,7 +78,7 @@ export default function MainDisplayPage() {
       particleCount: 150,
       spread: 90,
       origin: { y: 0.6 },
-      colors: ["#fbbf24", "#f59e0b", "#d97706", "#fef3c7"],
+      colors: ["#ff9a66", "#ff7a3d", "#ff5400", "#ffe8dc"],
     });
   }, []);
 
@@ -236,42 +237,42 @@ export default function MainDisplayPage() {
   const top3 = leaderboard[2];
 
   return (
-    <div className="relative min-h-screen bg-[#f3eee3] text-[#1f1b16] flex flex-col justify-between p-6 lg:p-10 select-none overflow-hidden font-sans">
+    <div className="relative min-h-screen bg-[#f9e2e1] text-[#111111] flex flex-col justify-between p-6 lg:p-10 select-none overflow-hidden font-sans">
       {/* Background coastal glow */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(232,220,200,0.6)_0%,_transparent_70%)] pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(255,255,255,0.5)_0%,_transparent_70%)] pointer-events-none" />
 
       {/* Countdown Overlay */}
       {countdown !== null && (
-        <div className="fixed inset-0 z-50 bg-[#f3eee3]/95 backdrop-blur-xl flex flex-col items-center justify-center animate-in fade-in duration-300">
-          <div className="text-[#6d4c2d] text-sm tracking-[0.3em] font-mono uppercase mb-4 font-bold animate-pulse">
+        <div className="fixed inset-0 z-50 bg-[#f9e2e1]/95 backdrop-blur-xl flex flex-col items-center justify-center animate-in fade-in duration-300">
+          <div className="text-[#a8461f] text-sm tracking-[0.3em] font-mono uppercase mb-4 font-bold animate-pulse">
             🦀 CRAB SHACK • TOURNAMENT ARENA ENGAGING
           </div>
-          <div className="text-[12rem] md:text-[18rem] font-black text-[#231f1a] scale-105 transition-transform duration-300">
+          <div className="text-[12rem] md:text-[18rem] font-black text-[#111111] scale-105 transition-transform duration-300">
             {countdown === 0 ? "GO!" : countdown}
           </div>
-          <p className="text-xl text-[#5a5146] tracking-wider font-semibold mt-2">
+          <p className="text-xl text-[#5f5450] tracking-wider font-semibold mt-2">
             {countdown === 0 ? "MATCH HAS COMMENCED!" : "PREPARE FOR QUESTION 01"}
           </p>
         </div>
       )}
 
       {/* Header Banner */}
-      <header className="relative z-10 flex items-center justify-between border-b border-[#c3ad8b]/70 pb-5">
+      <header className="relative z-10 flex items-center justify-between border-b border-[#ecd6cc]/70 pb-5">
         <div className="flex items-center gap-4">
-          <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl border border-[#c3ad8b] bg-white shadow-sm flex items-center justify-center">
+          <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl border border-[#ecd6cc] bg-white shadow-sm flex items-center justify-center">
             <Image src="/logo.png" alt="Crab Shack" width={42} height={42} className="object-contain p-1" priority />
           </div>
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.25em] px-2.5 py-0.5 rounded-full bg-[#efe2cd] text-[#6d4c2d] border border-[#c3ad8b]">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.25em] px-2.5 py-0.5 rounded-full bg-[#f9e2e1] text-[#a8461f] border border-[#ecd6cc]">
                 CRAB SHACK • AQUACULTURE
               </span>
-              <div className="flex items-center gap-1.5 text-xs text-[#6d4c2d] font-mono font-semibold">
+              <div className="flex items-center gap-1.5 text-xs text-[#a8461f] font-mono font-semibold">
                 <span className={`inline-block h-2 w-2 rounded-full ${wsConnected ? "bg-emerald-500 animate-pulse" : "bg-emerald-500"}`} />
                 <span>ARENA SYNC</span>
               </div>
             </div>
-            <h1 className="text-2xl lg:text-3xl font-black tracking-tight text-[#1f1b16] mt-1">
+            <h1 className="text-2xl lg:text-3xl font-black tracking-tight text-[#111111] mt-1">
               MUD CRAB FARMING QUIZ COMPETITION
             </h1>
           </div>
@@ -285,7 +286,7 @@ export default function MainDisplayPage() {
                 ? "bg-red-50 border-red-300 text-red-700 shadow-[0_0_20px_rgba(239,68,68,0.2)]"
                 : status === "COMPLETED"
                 ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                : "bg-[#efe2cd] border-[#c3ad8b] text-[#3f3021]"
+                : "bg-[#f9e2e1] border-[#ecd6cc] text-[#333333]"
             }`}
           >
             <Radio className={`h-4 w-4 ${status === "LIVE" ? "animate-spin text-red-600" : ""}`} />
@@ -295,10 +296,10 @@ export default function MainDisplayPage() {
           {/* Sound Toggle */}
           <button
             onClick={toggleAudio}
-            className="p-2.5 rounded-xl border border-[#c3ad8b] bg-[#efe2cd] hover:bg-[#e4d3bc] text-[#3f3021] transition-colors cursor-pointer"
+            className="p-2.5 rounded-xl border border-[#ecd6cc] bg-[#f9e2e1] hover:bg-[#f3d2cf] text-[#333333] transition-colors cursor-pointer"
             title={soundActive ? "Mute Audio" : "Unmute Audio"}
           >
-            {soundActive ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5 text-[#655f56]" />}
+            {soundActive ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5 text-[#5f5450]" />}
           </button>
         </div>
       </header>
@@ -307,101 +308,67 @@ export default function MainDisplayPage() {
       <main className="relative z-10 flex-1 my-6 flex flex-col justify-center">
         {/* ================= STAGE 1: WAITING LOBBY ================= */}
         {status === "WAITING" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center max-w-7xl mx-auto w-full">
-            {/* Left QR Center (5 cols) */}
-            <div className="lg:col-span-5 flex flex-col items-center text-center">
-              <div className="relative p-6 rounded-3xl crab-card border border-[#c3ad8b] shadow-xl">
-                {/* QR Code */}
-                <div className="p-4 bg-white rounded-2xl shadow-md flex items-center justify-center border-4 border-[#c3ad8b]">
-                  {joinUrl ? (
-                    <QRCodeSVG
-                      value={joinUrl}
-                      size={260}
-                      level="H"
-                      includeMargin={false}
-                      fgColor="#1c1a17"
-                    />
-                  ) : (
-                    <div className="w-[260px] h-[260px] bg-[#efe2cd] animate-pulse rounded" />
-                  )}
-                </div>
+          <div className="relative w-full max-w-7xl mx-auto overflow-hidden rounded-[28px] grid grid-cols-1 lg:grid-cols-[1.15fr_1fr] min-h-[600px] shadow-[0_30px_60px_-24px_rgba(120,30,0,0.35)]">
+            {/* Left: title and joined players */}
+            <div className="relative z-10 bg-[#fdf8f5] p-8 sm:p-12 pb-44 flex flex-col gap-6">
+              <span className="text-2xl font-light tracking-wide text-[#ff5400]">crab shack</span>
+              <h2 className="text-[clamp(4.5rem,10vw,9.5rem)] text-[#111111]">
+                Scan
+                <br />
+                to <span className="text-[#ff5400]">play</span>
+              </h2>
+              <p className="font-[family-name:var(--font-round)] font-extrabold text-xl sm:text-2xl text-[#111111] leading-tight max-w-[22ch]">
+                Mud crab fattening and RAS quiz. {totalQuestions} questions.
+              </p>
 
-                <div className="mt-5 space-y-1">
-                  <div className="inline-block px-3.5 py-1 rounded-full bg-[#efe2cd] border border-[#c3ad8b] text-[#6d4c2d] text-xs font-semibold tracking-widest uppercase">
-                    SCAN TO JOIN COMPETITION
-                  </div>
-                  <p className="text-xs text-[#5a5146] font-mono tracking-wider pt-1">
-                    POINT PHONE CAMERA • ENTER NAME • ENTER LOBBY
-                  </p>
-                </div>
-              </div>
-
-              {/* URL fallback */}
-              <div className="mt-4 text-xs font-mono text-[#6d4c2d] bg-[#efe2cd] px-4 py-2 rounded-xl border border-[#c3ad8b]">
-                Direct URL: <span className="text-[#1f1b16] font-bold">{joinUrl}</span>
-              </div>
-            </div>
-
-            {/* Right Participant Grid (7 cols) */}
-            <div className="lg:col-span-7 flex flex-col h-[520px] rounded-2xl crab-card border border-[#c3ad8b] p-6 shadow-xl">
-              <div className="flex items-center justify-between border-b border-[#c3ad8b]/60 pb-4 mb-4">
-                <div className="flex items-center gap-2.5">
-                  <Users className="h-5 w-5 text-[#8a5a3c]" />
-                  <span className="text-lg font-bold text-[#1f1b16] tracking-tight">
-                    CHAMPIONSHIP LOBBY ROSTER
-                  </span>
-                </div>
-                <div className="px-3.5 py-1 rounded-full bg-[#efe2cd] border border-[#c3ad8b] text-[#3f3021] font-mono text-sm font-semibold">
-                  Competitors: <span className="text-[#1f1b16] text-base font-black">{participants.length}</span>
-                </div>
-              </div>
-
-              {/* Toast for New Player */}
               {newJoiner && (
-                <div className="mb-4 p-3 rounded-xl bg-[#efe2cd] border border-[#c3ad8b] text-[#3f3021] flex items-center justify-between animate-in slide-in-from-top-3 duration-300">
-                  <div className="flex items-center gap-2 text-sm font-bold font-mono">
-                    <Sparkles className="h-4 w-4 text-[#8a5a3c]" />
-                    <span>{newJoiner} just joined the match!</span>
-                  </div>
-                  <span className="text-xs font-mono text-[#6d4c2d] font-bold">READY</span>
+                <div className="self-start inline-flex items-center gap-2 rounded-full bg-[#111111] text-white px-4 py-2 text-sm font-medium animate-in slide-in-from-top-3 duration-300">
+                  <Sparkles className="h-4 w-4 text-[#ff5400]" />
+                  {newJoiner} just joined
                 </div>
               )}
 
-              {/* Joined Players Grid */}
-              <div className="flex-1 overflow-y-auto pr-2">
-                {participants.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-center text-[#6d4c2d] font-mono">
-                    <Users className="h-12 w-12 text-[#8a5a3c]/50 mb-3 animate-pulse" />
-                    <div className="text-base font-bold text-[#1f1b16]">AWAITING FIRST PARTICIPANT</div>
-                    <div className="text-xs text-[#5a5146] mt-1 max-w-xs">
-                      Scan the QR code on the left with any mobile device to enter the tournament.
-                    </div>
-                  </div>
+              {participants.length === 0 ? (
+                <p className="text-base text-[#5f5450] max-w-sm">
+                  No one has joined yet. Scan the QR code with your phone camera to join.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2 max-h-[180px] overflow-hidden">
+                  {participants.slice(0, 18).map((p) => (
+                    <span
+                      key={p.id}
+                      className="rounded-full bg-white px-4 py-1.5 text-sm font-medium text-[#111111] border border-[#ecd6cc] animate-in zoom-in-95 duration-200"
+                    >
+                      {p.name}
+                    </span>
+                  ))}
+                  {participants.length > 18 && (
+                    <span className="rounded-full bg-[#111111] px-4 py-1.5 text-sm font-medium text-white">
+                      +{participants.length - 18} more
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Right: QR on orange */}
+            <div className="relative z-10 bg-[#ff5400] p-8 sm:p-12 pb-44 flex flex-col items-center gap-5 text-white">
+              <div className="rounded-[28px] bg-white p-6 shadow-lg">
+                {joinUrl ? (
+                  <QRCodeSVG value={joinUrl} size={260} level="H" includeMargin={false} fgColor="#111111" />
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {participants.map((p, idx) => (
-                      <div
-                        key={p.id}
-                        className="p-3.5 rounded-xl bg-white border border-[#c3ad8b] hover:border-[#8a5a3c] transition-all flex items-center gap-3 animate-in zoom-in-95 duration-200 shadow-sm"
-                      >
-                        <div className="h-9 w-9 rounded-xl bg-[#efe2cd] border border-[#c3ad8b] flex items-center justify-center font-mono font-black text-[#6d4c2d] text-xs shrink-0">
-                          #{idx + 1}
-                        </div>
-                        <div className="truncate">
-                          <div className="font-bold text-[#1f1b16] text-sm truncate">{p.name}</div>
-                          <div className="text-[10px] font-mono text-[#6d4c2d] truncate">{p.mobile}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <div className="w-[260px] h-[260px] bg-[#f9e2e1] animate-pulse rounded-2xl" />
                 )}
               </div>
-
-              <div className="mt-4 pt-3 border-t border-[#c3ad8b]/60 text-xs font-mono text-[#6d4c2d] flex items-center justify-between">
-                <span>Auto-refreshes in real-time</span>
-                <span>Ready for match kickoff</span>
-              </div>
+              <p className="text-xl font-medium flex items-baseline gap-3">
+                Players joined
+                <span className="font-[family-name:var(--font-round)] font-black text-5xl leading-none">{participants.length}</span>
+              </p>
+              {joinUrl && <p className="text-sm text-white/85 break-all text-center max-w-xs">{joinUrl}</p>}
             </div>
+
+            {/* Crabs walk along the bottom and grow big under the QR, like the Crab Shack intro */}
+            <CrabQueue peak={73} crabWidth="clamp(90px, 11vw, 150px)" height="190px" className="!absolute inset-x-0 bottom-0 z-20" />
           </div>
         )}
 
@@ -409,15 +376,15 @@ export default function MainDisplayPage() {
         {status === "LIVE" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 max-w-7xl mx-auto w-full h-[600px]">
             {/* Left: Live Leaderboard (8 cols) */}
-            <div className="lg:col-span-8 flex flex-col h-full rounded-2xl crab-card border border-[#c3ad8b] p-6 shadow-xl">
-              <div className="flex items-center justify-between border-b border-[#c3ad8b]/60 pb-4 mb-4">
+            <div className="lg:col-span-8 flex flex-col h-full rounded-2xl crab-card border border-[#ecd6cc] p-6 shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#ecd6cc]/60 pb-4 mb-4">
                 <div className="flex items-center gap-3">
-                  <Trophy className="h-6 w-6 text-[#8a5a3c] animate-pulse" />
-                  <h2 className="text-xl font-black text-[#1f1b16] tracking-tight">
+                  <Trophy className="h-6 w-6 text-[#ff5400] animate-pulse" />
+                  <h2 className="text-xl font-black text-[#111111] tracking-tight">
                     REAL-TIME LEADERBOARD
                   </h2>
                 </div>
-                <div className="text-xs font-mono text-[#6d4c2d] font-semibold">
+                <div className="text-xs font-mono text-[#a8461f] font-semibold">
                   Ranking: Score (High) • Response Time (Fast)
                 </div>
               </div>
@@ -425,7 +392,7 @@ export default function MainDisplayPage() {
               <div className="flex-1 overflow-y-auto pr-2">
                 <table className="w-full text-left text-sm font-mono">
                   <thead>
-                    <tr className="border-b border-[#c3ad8b]/60 text-[11px] uppercase text-[#6d4c2d] font-bold">
+                    <tr className="border-b border-[#ecd6cc]/60 text-[11px] uppercase text-[#a8461f] font-bold">
                       <th className="py-2.5 px-3">Rank</th>
                       <th className="py-2.5 px-3">Competitor</th>
                       <th className="py-2.5 px-3 text-center">Score</th>
@@ -433,28 +400,28 @@ export default function MainDisplayPage() {
                       <th className="py-2.5 px-3 text-right">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#c3ad8b]/40">
+                  <tbody className="divide-y divide-[#ecd6cc]/40">
                     {leaderboard.map((p) => {
                       return (
                         <tr
                           key={p.id}
                           className={`transition-colors ${
                             p.rank === 1
-                              ? "bg-amber-100/50 text-[#1f1b16] font-bold"
+                              ? "bg-orange-100/50 text-[#111111] font-bold"
                               : p.rank === 2
-                              ? "bg-slate-100/60 text-[#1f1b16]"
+                              ? "bg-slate-100/60 text-[#111111]"
                               : p.rank === 3
-                              ? "bg-orange-100/40 text-[#1f1b16]"
-                              : "hover:bg-[#efe2cd]/30"
+                              ? "bg-orange-100/40 text-[#111111]"
+                              : "hover:bg-[#f9e2e1]/30"
                           }`}
                         >
-                          <td className="py-3.5 px-3 font-black text-base flex items-center gap-2 text-[#8a5a3c]">
+                          <td className="py-3.5 px-3 font-black text-base flex items-center gap-2 text-[#ff5400]">
                             {p.rank === 1 ? "🥇 #1" : p.rank === 2 ? "🥈 #2" : p.rank === 3 ? "🥉 #3" : `#${p.rank}`}
                           </td>
-                          <td className="py-3.5 px-3 font-sans font-bold text-[#1f1b16] text-base">
+                          <td className="py-3.5 px-3 font-sans font-bold text-[#111111] text-base">
                             {p.name}
                           </td>
-                          <td className="py-3.5 px-3 text-center font-bold text-[#1f1b16] text-lg">
+                          <td className="py-3.5 px-3 text-center font-bold text-[#111111] text-lg">
                             {p.score}
                           </td>
                           <td className="py-3.5 px-3 text-center text-xs">
@@ -462,13 +429,13 @@ export default function MainDisplayPage() {
                               className={`px-2 py-0.5 rounded-full ${
                                 p.completed || p.questions_answered >= totalQuestions
                                   ? "bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold"
-                                  : "bg-[#efe2cd] text-[#6d4c2d] border border-[#c3ad8b]"
+                                  : "bg-[#f9e2e1] text-[#a8461f] border border-[#ecd6cc]"
                               }`}
                             >
                               {p.completed || p.questions_answered >= totalQuestions ? `DONE (${totalQuestions}/${totalQuestions})` : `${p.questions_answered}/${totalQuestions}`}
                             </span>
                           </td>
-                          <td className="py-3.5 px-3 text-right text-[#5a5146] text-xs">
+                          <td className="py-3.5 px-3 text-right text-[#5f5450] text-xs">
                             {p.formatted_time}
                           </td>
                         </tr>
@@ -480,31 +447,31 @@ export default function MainDisplayPage() {
             </div>
 
             {/* Right: Live Activity Ticker & Info (4 cols) */}
-            <div className="lg:col-span-4 flex flex-col h-full rounded-2xl crab-card border border-[#c3ad8b] p-6 shadow-xl">
-              <div className="flex items-center gap-2.5 border-b border-[#c3ad8b]/60 pb-4 mb-4">
-                <Radio className="h-5 w-5 text-[#8a5a3c] animate-pulse" />
-                <h3 className="text-base font-bold text-[#1f1b16] tracking-tight">LIVE ACTIVITY FEED</h3>
+            <div className="lg:col-span-4 flex flex-col h-full rounded-2xl crab-card border border-[#ecd6cc] p-6 shadow-xl">
+              <div className="flex items-center gap-2.5 border-b border-[#ecd6cc]/60 pb-4 mb-4">
+                <Radio className="h-5 w-5 text-[#ff5400] animate-pulse" />
+                <h3 className="text-base font-bold text-[#111111] tracking-tight">LIVE ACTIVITY FEED</h3>
               </div>
 
               <div className="flex-1 overflow-y-auto space-y-3 pr-1">
                 {recentActivity.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-center text-[#6d4c2d] text-xs font-mono">
-                    <Timer className="h-8 w-8 text-[#8a5a3c]/60 mb-2 animate-spin" />
+                  <div className="h-full flex flex-col items-center justify-center text-center text-[#a8461f] text-xs font-mono">
+                    <Timer className="h-8 w-8 text-[#ff5400]/60 mb-2 animate-spin" />
                     Waiting for answers to stream in...
                   </div>
                 ) : (
                   recentActivity.map((act, i) => (
                     <div
                       key={i}
-                      className="p-3 rounded-xl bg-white border border-[#c3ad8b] flex items-center justify-between text-xs font-mono animate-in slide-in-from-top-2 shadow-sm"
+                      className="p-3 rounded-xl bg-white border border-[#ecd6cc] flex items-center justify-between text-xs font-mono animate-in slide-in-from-top-2 shadow-sm"
                     >
                       <div>
-                        <div className="font-bold text-[#1f1b16]">{act.name}</div>
-                        <div className="text-[11px] text-[#6d4c2d]">Question {act.question} submitted</div>
+                        <div className="font-bold text-[#111111]">{act.name}</div>
+                        <div className="text-[11px] text-[#a8461f]">Question {act.question} submitted</div>
                       </div>
                       <div className="text-right">
-                        <div className="text-[#1f1b16] font-bold">{act.score} pts</div>
-                        <div className="text-[10px] text-[#8a7a67]">{act.timestamp}</div>
+                        <div className="text-[#111111] font-bold">{act.score} pts</div>
+                        <div className="text-[10px] text-[#8a7470]">{act.timestamp}</div>
                       </div>
                     </div>
                   ))
@@ -518,13 +485,13 @@ export default function MainDisplayPage() {
         {status === "COMPLETED" && (
           <div className="max-w-6xl mx-auto w-full space-y-8 animate-in zoom-in duration-500">
             <div className="text-center">
-              <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-[#efe2cd] border border-[#c3ad8b] text-[#6d4c2d] font-mono text-xs uppercase font-bold tracking-widest mb-3">
-                <Sparkles className="h-4 w-4 text-[#8a5a3c]" /> CHAMPIONSHIP CEREMONY
+              <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-[#f9e2e1] border border-[#ecd6cc] text-[#a8461f] font-mono text-xs uppercase font-bold tracking-widest mb-3">
+                <Sparkles className="h-4 w-4 text-[#ff5400]" /> CHAMPIONSHIP CEREMONY
               </div>
-              <h2 className="text-4xl md:text-5xl font-black text-[#1f1b16] tracking-tight">
+              <h2 className="text-4xl md:text-5xl font-black text-[#111111] tracking-tight">
                 MUD CRAB FARMING CHAMPIONS
               </h2>
-              <p className="text-sm text-[#5a5146] mt-1">
+              <p className="text-sm text-[#5f5450] mt-1">
                 Middle Andaman Aquaculture Knowledge Competition Winners
               </p>
             </div>
@@ -533,54 +500,54 @@ export default function MainDisplayPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end pt-8">
               {/* 2nd Place Silver */}
               <div
-                className={`order-2 md:order-1 crab-card rounded-2xl p-6 border-[#c3ad8b] text-center flex flex-col items-center justify-between shadow-xl transition-all duration-700 ${
+                className={`order-2 md:order-1 crab-card rounded-2xl p-6 border-[#ecd6cc] text-center flex flex-col items-center justify-between shadow-xl transition-all duration-700 ${
                   podiumStep >= 2 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-12"
                 }`}
               >
-                <div className="h-16 w-16 rounded-full bg-[#efe2cd] border-2 border-slate-400 flex items-center justify-center text-slate-700 mb-4 shadow-md">
+                <div className="h-16 w-16 rounded-full bg-[#f9e2e1] border-2 border-slate-400 flex items-center justify-center text-slate-700 mb-4 shadow-md">
                   <Medal className="h-8 w-8 text-slate-700" />
                 </div>
                 <div className="text-xs font-mono uppercase text-slate-700 font-bold">2ND PLACE • SILVER</div>
-                <div className="text-2xl font-black text-[#1f1b16] mt-1">{top2 ? top2.name : "—"}</div>
-                <div className="mt-4 pt-3 border-t border-[#c3ad8b]/50 w-full flex items-center justify-between text-xs font-mono">
-                  <span className="text-[#5a5146]">Score: <strong className="text-[#1f1b16] text-sm">{top2 ? top2.score : 0}/{totalQuestions}</strong></span>
-                  <span className="text-[#5a5146]">Time: <strong className="text-[#1f1b16] text-sm">{top2 ? top2.formatted_time : "—"}</strong></span>
+                <div className="text-2xl font-black text-[#111111] mt-1">{top2 ? top2.name : "—"}</div>
+                <div className="mt-4 pt-3 border-t border-[#ecd6cc]/50 w-full flex items-center justify-between text-xs font-mono">
+                  <span className="text-[#5f5450]">Score: <strong className="text-[#111111] text-sm">{top2 ? top2.score : 0}/{totalQuestions}</strong></span>
+                  <span className="text-[#5f5450]">Time: <strong className="text-[#111111] text-sm">{top2 ? top2.formatted_time : "—"}</strong></span>
                 </div>
               </div>
 
               {/* 1st Place Gold Champion */}
               <div
-                className={`order-1 md:order-2 crab-card rounded-3xl p-8 border-2 border-[#8a5a3c] text-center flex flex-col items-center justify-between shadow-2xl scale-105 transition-all duration-700 bg-white ${
+                className={`order-1 md:order-2 crab-card rounded-3xl p-8 border-2 border-[#ff5400] text-center flex flex-col items-center justify-between shadow-2xl scale-105 transition-all duration-700 bg-white ${
                   podiumStep >= 3 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-12"
                 }`}
               >
-                <div className="h-20 w-20 rounded-full bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-500 border-2 border-yellow-200 flex items-center justify-center text-slate-950 mb-4 shadow-2xl animate-bounce">
+                <div className="h-20 w-20 rounded-full bg-gradient-to-tr from-orange-500 via-orange-400 to-orange-500 border-2 border-orange-200 flex items-center justify-center text-slate-950 mb-4 shadow-2xl animate-bounce">
                   <Crown className="h-10 w-10 text-slate-950 fill-current" />
                 </div>
-                <div className="text-xs font-mono uppercase text-[#6d4c2d] font-black tracking-widest">
+                <div className="text-xs font-mono uppercase text-[#a8461f] font-black tracking-widest">
                   👑 1ST PLACE CHAMPION • GOLD
                 </div>
-                <div className="text-3xl md:text-4xl font-black text-[#1f1b16] mt-1">{top1 ? top1.name : "—"}</div>
-                <div className="mt-5 pt-4 border-t border-[#c3ad8b] w-full flex items-center justify-between text-sm font-mono">
-                  <span className="text-[#3f3021]">Score: <strong className="text-[#1f1b16] text-lg">{top1 ? top1.score : 0}/{totalQuestions}</strong></span>
-                  <span className="text-[#3f3021]">Time: <strong className="text-[#1f1b16] text-lg">{top1 ? top1.formatted_time : "—"}</strong></span>
+                <div className="text-3xl md:text-4xl font-black text-[#111111] mt-1">{top1 ? top1.name : "—"}</div>
+                <div className="mt-5 pt-4 border-t border-[#ecd6cc] w-full flex items-center justify-between text-sm font-mono">
+                  <span className="text-[#333333]">Score: <strong className="text-[#111111] text-lg">{top1 ? top1.score : 0}/{totalQuestions}</strong></span>
+                  <span className="text-[#333333]">Time: <strong className="text-[#111111] text-lg">{top1 ? top1.formatted_time : "—"}</strong></span>
                 </div>
               </div>
 
               {/* 3rd Place Bronze */}
               <div
-                className={`order-3 md:order-3 crab-card rounded-2xl p-6 border-[#c3ad8b] text-center flex flex-col items-center justify-between shadow-xl transition-all duration-700 ${
+                className={`order-3 md:order-3 crab-card rounded-2xl p-6 border-[#ecd6cc] text-center flex flex-col items-center justify-between shadow-xl transition-all duration-700 ${
                   podiumStep >= 1 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-12"
                 }`}
               >
-                <div className="h-16 w-16 rounded-full bg-[#efe2cd] border-2 border-[#8a5a3c] flex items-center justify-center text-[#8a5a3c] mb-4 shadow-md">
-                  <Award className="h-8 w-8 text-[#8a5a3c]" />
+                <div className="h-16 w-16 rounded-full bg-[#f9e2e1] border-2 border-[#ff5400] flex items-center justify-center text-[#ff5400] mb-4 shadow-md">
+                  <Award className="h-8 w-8 text-[#ff5400]" />
                 </div>
-                <div className="text-xs font-mono uppercase text-[#8a5a3c] font-bold">3RD PLACE • BRONZE</div>
-                <div className="text-2xl font-black text-[#1f1b16] mt-1">{top3 ? top3.name : "—"}</div>
-                <div className="mt-4 pt-3 border-t border-[#c3ad8b]/50 w-full flex items-center justify-between text-xs font-mono">
-                  <span className="text-[#5a5146]">Score: <strong className="text-[#1f1b16] text-sm">{top3 ? top3.score : 0}/{totalQuestions}</strong></span>
-                  <span className="text-[#5a5146]">Time: <strong className="text-[#1f1b16] text-sm">{top3 ? top3.formatted_time : "—"}</strong></span>
+                <div className="text-xs font-mono uppercase text-[#ff5400] font-bold">3RD PLACE • BRONZE</div>
+                <div className="text-2xl font-black text-[#111111] mt-1">{top3 ? top3.name : "—"}</div>
+                <div className="mt-4 pt-3 border-t border-[#ecd6cc]/50 w-full flex items-center justify-between text-xs font-mono">
+                  <span className="text-[#5f5450]">Score: <strong className="text-[#111111] text-sm">{top3 ? top3.score : 0}/{totalQuestions}</strong></span>
+                  <span className="text-[#5f5450]">Time: <strong className="text-[#111111] text-sm">{top3 ? top3.formatted_time : "—"}</strong></span>
                 </div>
               </div>
             </div>
@@ -589,7 +556,7 @@ export default function MainDisplayPage() {
       </main>
 
       {/* Footer System Status Bar */}
-      <footer className="border-t border-[#c3ad8b]/60 pt-3 flex items-center justify-between text-[11px] font-mono text-[#6d4c2d]">
+      <footer className="border-t border-[#ecd6cc]/60 pt-3 flex items-center justify-between text-[11px] font-mono text-[#a8461f]">
         <span>🦀 CRAB SHACK • MUD CRAB AQUACULTURE COMPETITION • MIDDLE ANDAMAN</span>
         <span>TOURNAMENT ENGINE VERCEL READY</span>
       </footer>
